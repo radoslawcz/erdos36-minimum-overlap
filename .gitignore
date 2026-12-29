@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+continuation.npz
+replay.u128le.xz
+.venv/
