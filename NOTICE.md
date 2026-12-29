@@ -1,7 +1,11 @@
-# Evidence and licensing scope
+# Data attribution and licensing scope
 
-The archived ZIP is the exact deposited certificate, not an optimization engine. The original source and data notices are preserved inside the ZIP and mirrored here. The adapted witness and scientific note are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), subject to applicable upstream terms and credit to the original contributors. The new verification sources and offline replay wrapper are licensed under MIT, as described in [LICENSE-verifiers.txt](LICENSE-verifiers.txt) and the companion README. No license grant is made for private optimization software.
+The height arrays adapt earlier work on the same grid. The adapted data retain [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) attribution subject to the applicable upstream terms. [Input provenance](inputs/README.md) identifies the contributors, sources and modifications.
 
-Source and credits: Eren Ercan, DOI 10.5281/zenodo.25618379; Filip Majchrzak, DOI 10.5281/zenodo.25584372; and earlier contributions by BalAlperen, Sun, QUANTÆGIS and Corollary Labs as documented in the archive.
+The following files preserve the original notices from [Sonny’s upper-bound archive](https://github.com/SonnyChecksIn/erdos36-1b-bounds/tree/efd7b2ed8529c11edb9f55014fb46b3f8f2f6d04/upper).
 
-The ZIP remains unchanged from the published deposit: its internal README was prepared before publication. The record-level licensing clarification is documented in the companion README and this notice.
+- [Upstream notice](NOTICE-upstream.txt)
+- [Majchrzak and Ercan data notice](LICENSE-Majchrzak.txt)
+- [Earlier software license](LICENSE-upper.txt)
+
+References in those notices to archives, verifiers and `LICENSE-verifiers.txt` concern the upstream works. This release specifies no separate license for its new search and verification code.

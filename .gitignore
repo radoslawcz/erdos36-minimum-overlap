@@ -1,6 +1,9 @@
 __pycache__/
 *.pyc
 .DS_Store
-continuation.npz
-replay.u128le.xz
 .venv/
+.ruff_cache/
+prefix.so
+/replay*.xz
+/replay*.json
+/rechecked.json

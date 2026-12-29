@@ -1,0 +1,11 @@
+Resuming after 0 stages
+tau=9e+09 iterations=530 estimated gain=-0 edges=548848 elapsed=106.2
+tau=4e+10 iterations=360 estimated gain=-0 edges=549249 elapsed=171.0
+tau=2e+11 iterations=260 estimated gain=-0 edges=549402 elapsed=218.9
+tau=1e+12 iterations=145 estimated gain=-0 edges=549760 elapsed=247.6
+tau=6e+12 iterations=110 estimated gain=-0 edges=550014 elapsed=270.6
+tau=5e+13 iterations=90 estimated gain=-0 edges=550210 elapsed=289.8
+tau=5e+14 iterations=70 estimated gain=-0 edges=550383 elapsed=307.5
+tau=1e+16 iterations=60 estimated gain=-0 edges=550539 elapsed=322.6
+tau=4e+17 iterations=42 estimated gain=-0 edges=550767 elapsed=336.8
+warm {'peak': '56799255788563721608965941801658503154695884', 'score': '0.380854836211113006666917291386232963', 'lag': -302121, 'gain': '0', 'raw_hash': '7593eec4b6fcc503f795af91af438a7f8c1787d2920cdfc4bcc358b29bdd5056', 'above_target': 1.1113006666917291e-11}
