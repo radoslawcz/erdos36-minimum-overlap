@@ -1,6 +1,6 @@
 """Score a minimum-overlap witness independently, using three exact products.
 
-uv run --no-project --with python-flint --with gmpy2 python -B -O -I verify.py winner.u128le.xz
+uv run --no-project --with python-flint --with gmpy2 python -B -O -I verify.py winner_v2.u128le.xz
 No release code or certificate is loaded. Expected values are compared only after the calculation.
 """
 
@@ -38,7 +38,7 @@ def main():
     parser.add_argument(
         "--against",
         type=Path,
-        help="Optional original release array to compare heights",
+        help="Optional v1.1.0 array to compare heights",
     )
     args = parser.parse_args()
     blob = args.witness.read_bytes()
@@ -69,7 +69,7 @@ def main():
     lag = s.index(peak) - center
     second = max(v for v in s if v < peak)
     runner = s.index(second) - center
-    for k in {lag, runner, -lag, 0, 1 - N, N - 1, 298184}:
+    for k in {lag, runner, -lag, 0, 1 - N, N - 1, -runner}:
         v = sum(a[i] * (D - a[i - k]) for i in range(max(k, 0), min(N, N + k)))
         require(s[center + k] == v, f"direct {k}")
     score = Fraction(peak, DEN)
@@ -137,35 +137,36 @@ def main():
         3549953486797547330958593052922258197551109,
         9321014594698346391188757246770994848202752,
     )
-    lower = Fraction("0.38076031")
-    xeon = Fraction(56799255788563721608965941801658503154695884, DEN)
-    for label, q in [("xeon", xeon), ("v1_0_0", old), ("sonny", sonny), ("pr1664", pr)]:
-        out["gain_over_" + label] = dec(q - score)
+    v110 = Fraction(
+        1774976743381927249680253521706365925161867,
+        4660507297349173195594378623385497424101376,
+    )
+    pan = Fraction(
+        6770998930038837487535232105794720657, 17778424443623249800088419431249608704
+    )
+    for label, q in [
+        ("v1_1_0", v110),
+        ("v1_0_0", old),
+        ("pr1664", pr),
+        ("sonny", sonny),
+        ("pan_leaps", pan),
+    ]:
         out["exact_gain_over_" + label] = str(q - score)
-    out["percent_of_sonny_gap_closed_by_release"] = dec(
-        100 * (sonny - old) / (sonny - lower)
-    )
-    out["percent_of_sonny_gap_closed_by_candidate"] = dec(
-        100 * (sonny - score) / (sonny - lower)
-    )
-    out["percent_gain_over_sonny_added_by_candidate"] = dec(
-        100 * (old - score) / (sonny - old)
-    )
-    out["margin_above_decimal_goal"] = dec(score - Fraction("0.3808548362"))
-    require(score < xeon, "no improvement over external witness")
+        out["gain_over_" + label] = dec(q - score)
+    require(score < v110, "no improvement over v1.1.0")
     require(score <= Fraction(ceiling) < score + Fraction(1, 10**24), "rounding")
     if args.against:
         baseline = lzma.decompress(args.against.read_bytes())
         require(
             sha256(baseline).hexdigest()
-            == "12ac3285faff05c783063b5c72e46df29486c1ce072ed546e60597f3d1d14503",
+            == "d6a716757940571136b4610cfef1f5fc218dbc58bd56ba69fce99be2fdcfe466",
             "baseline",
         )
         diff = [
             abs(v - int.from_bytes(baseline[16 * i : 16 * i + 16], "little"))
             for i, v in enumerate(a)
         ]
-        out["changed_cells_vs_v1"] = N - diff.count(0)
+        out["changed_cells_vs_v1_1_0"] = N - diff.count(0)
         out["max_abs_height_change"] = dec(Fraction(max(diff), D))
         out["integrated_L1_change"] = dec(Fraction(2 * sum(diff), N * D))
     out["verification"] = "PASS"

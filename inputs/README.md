@@ -1,14 +1,17 @@
-# Search inputs and credit
+# Witnesses and attribution
 
-The verification ZIP contains the final witness, checkers and attribution. The full search ZIP additionally contains the numerical inputs listed below.
+The verification ZIP contains the final witness, certificate, checkers and credits. The search ZIP also contains the files below. The same unsigned little-endian format, 876,544-cell grid, denominator and total mass apply to all five arrays.
 
-- `sonny.u128le.xz` preserves Sonny’s height array with lossless recompression. It provides the baseline for the first refinement.
-- `v1.0.0.u128le.xz` is the published `refined.u128le.xz` from [v1.0.0](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/tag/v1.0.0). Both of these arrays are included for comparison.
-- `replay.u128le.xz` is an externally supplied replay attributed to an Intel Xeon run of the [v1.0.0 continuation](https://github.com/radoslawcz/erdos36-minimum-overlap/blob/a55f5c42167a35bfbc6b477d96b3a838987eba62/reproduce.py). We recomputed its exact maximum as 0.380854836211113006666918 rounded upward to 24 decimal places. The CPU and how that array was obtained were reported by its provider. The file alone cannot establish those details.
-- `previous.u128le.xz` is the previous refinement from [the same release](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/tag/v1.0.0). The current search uses the difference of these two height vectors to initialize its first extrapolated runs.
-- `dual.npy` holds the shift weights after the first 1,960 iterations of the v1.0.0 continuation on an Apple M2 Pro. This vector came from the local adaptive prefix checkpoint. It also matched the separately replayed public search after stage three, including its raw float64 SHA-256 `2cb822dcc68c9902829bdd96be103d73e1e6d10bee9cb055230880342c5a05fd`. The verifier needs none of these floating-point values.
-- `p2.u128le.xz` is a new, exactly rescored intermediate from this experiment. The second extrapolation starts from its difference with the reported Xeon array. It is also reproducible through the p2 schedule in the search script, subject to numerical platform differences.
+| File | Role |
+| --- | --- |
+| `v1.1.0.u128le.xz` | Unchanged [v1.1.0 witness](https://github.com/radoslawcz/erdos36-minimum-overlap/blob/v1.1.0/winner.u128le.xz), included as a baseline |
+| `w6_all08.u128le.xz` | Earlier array used to define the final extrapolation direction |
+| `w7_876.u128le.xz` | Base for the final search |
+| `w8_e35.u128le.xz` | Rounded output of the final search, before the exact two-cell transfer |
+| `../winner_v2.u128le.xz` | Final result after the transfer, also included in the verification ZIP |
 
-The p6 schedule takes 4.5 times the cumulative change from the Xeon candidate to p2, projects it and refines the result. Its exact integer output is `p6.u128le.xz`. The p7 schedule uses this file with no further extrapolation, reopening the smoothed objective. The file `search-output.u128le.xz` contains the best numerical result after integer rounding and before the last exact transfer.
+The search proceeded from the published v1.1.0 heights. That release used an externally supplied replay of the v1.0.0 optimizer, reported by the provider to have run on an Intel Xeon. Its score was verified in this project. The [v1.1.0 input notes](https://github.com/radoslawcz/erdos36-minimum-overlap/blob/v1.1.0/inputs/README.md) document the replay and its provenance.
 
-The lineage is public-seed refinement on the same grid. [Sonny (GoCheckYourself.org)](https://doi.org/10.5281/zenodo.25755976) refined [Milton Roberto Escobar Brunaud’s MS21](https://doi.org/10.5281/zenodo.25695088). The construction descends from [Eren Ercan](https://doi.org/10.5281/zenodo.25618379), [Filip Majchrzak](https://doi.org/10.5281/zenodo.25584372), BalAlperen, Sun, QUANTÆGIS and Corollary Labs. The adapted heights change the values while keeping the grid, scale and total mass. Preserve the upstream [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) attribution and applicable upstream terms. The [notice](../NOTICE.md) links to the original attribution and license files. See [Sonny's upper witness](https://github.com/SonnyChecksIn/erdos36-1b-bounds/tree/efd7b2ed8529c11edb9f55014fb46b3f8f2f6d04/upper).
+## Earlier contributors
+
+[Sonny (GoCheckYourself.org)](https://doi.org/10.5281/zenodo.25755976) refined [Milton Roberto Escobar Brunaud’s MS21](https://doi.org/10.5281/zenodo.25695088). The construction descends from [Eren Ercan](https://doi.org/10.5281/zenodo.25618379), [Filip Majchrzak](https://doi.org/10.5281/zenodo.25584372), BalAlperen, Sun, QUANTÆGIS and Corollary Labs. The adapted heights change the values while keeping the grid, scale and total mass. Preserve the upstream [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) attribution and applicable upstream terms. The [notice](../NOTICE.md) links to the original attribution and license files. See [Sonny's upper witness](https://github.com/SonnyChecksIn/erdos36-1b-bounds/tree/efd7b2ed8529c11edb9f55014fb46b3f8f2f6d04/upper).

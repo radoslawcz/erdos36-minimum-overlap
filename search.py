@@ -1,4 +1,8 @@
-"""Reproduce the prefix searches on an 876,544-cell grid. Compile prefix.cpp first."""
+"""Cumulative-mass refinement for minimum overlap. Compile prefix.cpp first.
+
+The default numerical settings reproduce the final W8 schedule. For a fresh
+continuation omit --prior and --extrap. The proof uses check.py separately.
+"""
 
 from __future__ import annotations
 
@@ -15,98 +19,48 @@ from gmpy2 import mpz
 from scipy.fft import irfft, next_fast_len, rfft
 
 ROOT = Path(__file__).resolve().parent
-N = 876544
-D = 2**64
-DEN = N * D**2 // 2
-XEON = 56799255788563721608965941801658503154695884
-
-
-def require(condition, label):
-    if not condition:
-        raise ValueError(label)
-
+D = 1 << 64
 
 lib = c.CDLL(str(ROOT / "prefix.so"))
-arr = np.ctypeslib.ndpointer(np.float64, ndim=1, flags="C_CONTIGUOUS")
-lib.project.argtypes = (c.c_int, arr, arr)
+arr_t = np.ctypeslib.ndpointer(np.float64, ndim=1, flags="C_CONTIGUOUS")
+lib.project.argtypes = (c.c_int, arr_t, arr_t)
 lib.project.restype = c.c_int
-lib.simplex.argtypes = (c.c_int, arr, c.c_double)
+lib.simplex.argtypes = (c.c_int, arr_t, c.c_double)
 lib.simplex.restype = c.c_double
 
 
-def project(h, x):
-    """Project a cumulative displacement with fixed endpoints."""
-    require(len(x) == len(h) + 1 and x.flags.writeable, "prefix size")
+def project_x(h: np.ndarray, x: np.ndarray) -> np.ndarray:
     if lib.project(len(h), h, x) < 0:
-        raise ValueError("Mixed binding constraints")
+        raise ValueError("Mixed binding constraints in prefix.so")
     return x
 
 
-def simplex(a, eta):
+def simplex(a: np.ndarray, eta: float) -> float:
     return lib.simplex(len(a), a, eta)
 
 
-class Model:
-    def __init__(self, h, y, radius=None):
-        n = self.n = len(h)
-        self.h = h
-        r = self.r = radius if radius is not None else int(np.ceil(0.44 * n))
-        m = self.m = 1280000 if n == 876544 else next_fast_len(n + r, real=True)
-        require(m >= n + r and 0 < r < n, "window")
-        self.fh = rfft(h, m)
-        self.fg = rfft(1 - h, m)
-        self.base = y[n - 1 - r : n + r].copy() * (n / 2)
-        self.scratch = np.zeros(m)
-
-    def fun(self, x, w, eta):
-        """Return envelope value, eta times its gradient, maximum and eta times its dual."""
-        # y on signed window, in units of raw overlap sums
-        m, n, r = self.m, self.n, self.r
-        fd = rfft(np.diff(x), m)
-        u = irfft(fd * self.fg.conj() - (self.fh + fd) * fd.conj(), m, overwrite_x=True)
-        v = self.base.copy()
-        v[:r] += u[-r:]
-        v[r:] += u[: r + 1]
-        mx = v.max()
-        v += eta * w
-        th = simplex(v, eta)
-        # Maximized value = threshold + (||v||²-eta²||w||²)/(2 eta)
-        value = th + 0.5 / eta * (v @ v - eta * eta * (w @ w))
-        buf = self.scratch
-        buf[-r:] = v[:r]
-        buf[: r + 1] = v[r:]
-        fw = rfft(buf, m)
-        gh = irfft(
-            fw * (self.fg - fd) - fw.conj() * (self.fh + fd), m, overwrite_x=True
-        )[:n]
-        grad = np.empty(n + 1)
-        grad[0] = grad[n] = 0
-        np.subtract(gh[:-1], gh[1:], out=grad[1:n])
-        return value, grad, mx, v
-
-
-def heights(file, expected):
-    raw = lzma.decompress((ROOT / "inputs" / file).read_bytes())
-    require(len(raw) == 16 * N and sha256(raw).hexdigest() == expected, "height digest")
+def load_u128_int(path: Path) -> list[int]:
+    raw = lzma.decompress(path.read_bytes())
+    if len(raw) not in (16 * 876544, 16 * 1753088):
+        raise ValueError("unexpected height file size")
     return [int.from_bytes(raw[i : i + 16], "little") for i in range(0, len(raw), 16)]
 
 
-def profile(a):
-    require(
-        len(a) == N and 0 <= min(a) and max(a) <= D and 2 * sum(a) == N * D,
-        "range or mass",
-    )
-    require(N * D**2 < 1 << 152, "packing")
+def exact_profile(a: list[int]) -> list[int]:
+    n = len(a)
+    if n * D**2 >= (1 << 152):
+        raise ValueError("19-byte packing overflow")
+    if min(a) < 0 or max(a) > D or 2 * sum(a) != n * D:
+        raise ValueError("infeasible heights")
     x = mpz.from_bytes(b"".join(v.to_bytes(19, "little") for v in a), "little")
     y = mpz.from_bytes(
         b"".join((D - v).to_bytes(19, "little") for v in reversed(a)), "little"
     )
-    dat = (x * y).to_bytes(19 * (2 * N - 1), "little")
+    dat = (x * y).to_bytes(19 * (2 * n - 1), "little")
     return [int.from_bytes(dat[i : i + 19], "little") for i in range(0, len(dat), 19)]
 
 
-def rounded(a, d):
-    """Round the increments, then clamp prefixes to preserve the feasible remaining mass."""
+def rounded_exact(a: list[int], d: np.ndarray) -> list[int]:
     total = sum(a)
     out = []
     wanted = prefix = 0
@@ -118,257 +72,213 @@ def rounded(a, d):
     return out
 
 
-# Initial extrapolation, step, momentum cap, (smoothing parameter, updates).
-PLANS = {
-    "p0": (
-        0.0,
-        0.026,
-        0.989,
-        [
-            (1e10, 240),
-            (5e10, 170),
-            (3e11, 145),
-            (2e12, 120),
-            (2e13, 95),
-            (2e14, 70),
-            (3e15, 50),
-            (5e16, 45),
-            (5e17, 30),
-        ],
-    ),
-    "p1": (
-        0.0,
-        0.009,
-        0.9995,
-        [
-            (6e9, 480),
-            (4e10, 290),
-            (3e11, 220),
-            (2.5e12, 145),
-            (2e13, 125),
-            (2e14, 85),
-            (2e15, 65),
-            (3e16, 50),
-            (5e17, 44),
-        ],
-    ),
-    "p2": (
-        1.35,
-        0.011,
-        0.9999,
-        [
-            (4e9, 820),
-            (2e10, 550),
-            (1e11, 350),
-            (6e11, 250),
-            (4e12, 220),
-            (3e13, 150),
-            (2e14, 115),
-            (2e15, 90),
-            (3e16, 65),
-            (5e17, 50),
-        ],
-    ),
-    "p3": (
-        2.4,
-        0.012,
-        0.9999,
-        [
-            (7.5e9, 1250),
-            (3.5e10, 740),
-            (1.8e11, 530),
-            (9e11, 360),
-            (6e12, 220),
-            (4e13, 180),
-            (3e14, 140),
-            (4e15, 100),
-            (6e16, 78),
-            (5e17, 60),
-        ],
-    ),
-    "p4": (
-        0.88,
-        0.012,
-        0.9999,
-        [
-            (2.4e10, 1870),
-            (1.2e11, 645),
-            (7e11, 395),
-            (5e12, 265),
-            (4e13, 165),
-            (3e14, 115),
-            (4e15, 90),
-            (4e16, 65),
-            (5e17, 50),
-        ],
-    ),
-    "p7": (
-        1.0,
-        0.0105,
-        0.9999,
-        [
-            (3e10, 755),
-            (1.6e11, 350),
-            (1e12, 220),
-            (8e12, 140),
-            (7e13, 105),
-            (6e14, 85),
-            (1.5e16, 65),
-            (5e17, 42),
-        ],
-    ),
-    "p6": (
-        4.5,
-        0.011,
-        0.9999,
-        [
-            (5.5e9, 1420),
-            (2.8e10, 635),
-            (1.75e11, 435),
-            (1.2e12, 285),
-            (8e12, 195),
-            (6e13, 150),
-            (6e14, 110),
-            (1e16, 78),
-            (5e17, 60),
-        ],
-    ),
-    "p5": (
-        2.25,
-        0.0115,
-        0.9999,
-        [
-            (9e9, 1080),
-            (5e10, 550),
-            (2.8e11, 360),
-            (1.6e12, 225),
-            (1.1e13, 160),
-            (8e13, 125),
-            (8e14, 90),
-            (1.5e16, 65),
-            (5e17, 50),
-        ],
-    ),
-}
-
-
-def prepare(extrapolation, plan="p2"):
-    a = heights(
-        "replay.u128le.xz",
-        "7593eec4b6fcc503f795af91af438a7f8c1787d2920cdfc4bcc358b29bdd5056",
-    )
-    previous = heights(
-        "previous.u128le.xz",
-        "b797688bf6d2bf4635edb90db5414c6dbdbcf0bd70237e64169fc4fe2b829fb5",
-    )
-    s = profile(a)
-    require(max(s) == XEON, "baseline")
-    h = np.array(a, dtype=float) / D
-    y = np.array([v - XEON for v in s], dtype=float) / DEN
-    model = Model(h, y)
-    delta = np.r_[0, np.cumsum(h - np.array(previous, dtype=float) / D)]
-    if plan == "p7":
-        prior = heights(
-            "p6.u128le.xz",
-            "29599957530fbeb956c00c7a3e5dcb8d0324a8c2206fc20a16c6b8d22ff65335",
-        )
-        # A controlled restart at the rounded winner with a fresh broad envelope.
-        delta = np.r_[0, np.cumsum(np.array(prior, dtype=float) / D - h)]
-    elif plan in ("p5", "p6"):
-        better = heights(
-            "p2.u128le.xz",
-            "eccaf3c2c6141175e19588b4a3c782963e76fdf6f23f39f9869ef3236b6c7672",
-        )
-        delta = np.r_[0, np.cumsum(np.array(better, dtype=float) / D - h)]
-    x = project(h, extrapolation * delta) if extrapolation else np.zeros(N + 1)
-    w = np.load(ROOT / "inputs/dual.npy", allow_pickle=False)
-    require(
-        sha256(w.tobytes()).hexdigest()
-        == "2cb822dcc68c9902829bdd96be103d73e1e6d10bee9cb055230880342c5a05fd"
-        and w.shape == (2 * model.r + 1,),
-        "dual input",
-    )
-    return a, model, x, w
-
-
-def advance(model, x, w, tau, iters, step, beta):
-    """One accelerated stage with a gradient restart and a fixed dual centre."""
-    h = model.h
-    eta = len(h) ** 2 / (4 * tau)
-    trial = x.copy()
-    local = float("inf")
-    t = 0
-    for k in range(iters + 1):
-        v, g, mx, u = model.fun(trial, w, eta)
-        require(
-            np.isfinite(v) and np.max(abs(trial)) <= 0.1, "outside local search range"
-        )
-        if v < local:
-            local = v
-            lx = trial.copy()
-        if k % 100 == 0:
-            print(
-                "  Update",
-                k,
-                "smoothed gain",
-                -2 * v / len(h),
-                "window gain",
-                -2 * mx / len(h),
-                flush=True,
+class ModelX:
+    def __init__(
+        self, a: list[int], s: list[int], workers: int = 1, radius_frac: float = 0.44
+    ):
+        self.n = len(a)
+        self.den = self.n * D**2 // 2
+        self.peak = max(s)
+        self.h = np.array(a, dtype=np.float64) / D
+        self.r = int(np.ceil(radius_frac * self.n))
+        if self.n == 876544 and radius_frac <= 0.44:
+            self.m = 1280000
+        elif self.n == 1753088 and radius_frac <= 0.44:
+            self.m = 2560000
+        else:
+            self.m = next_fast_len(self.n + self.r, real=True)
+        if not (0 < self.r < self.n and self.m >= self.n + self.r):
+            raise ValueError("invalid shift window or FFT length")
+        self.workers = workers
+        self.fh = rfft(self.h, self.m, workers=workers)
+        self.fg = rfft(1.0 - self.h, self.m, workers=workers)
+        self.base = (
+            np.array(
+                [v - self.peak for v in s[self.n - 1 - self.r : self.n + self.r]],
+                dtype=np.float64,
             )
-        if k == iters:
-            break
-        new = project(h, trial - step * g)
-        if (new - x) @ (trial - new) > 0:
-            t = 0
-        t += 1
-        prev = x
-        x = new
-        trial = x + min(beta, (t - 1) / (t + 2)) * (x - prev)
-    # Momentum can leave the feasible set. Reproject before retaining a point.
-    x = project(h, lx)
-    v, g, mx, u = model.fun(x, w, eta)
-    w = u / eta
-    y = h + np.diff(x)
-    require(np.min(y) >= -1e-12 and np.max(y) <= 1 + 1e-12, "stage feasibility")
-    return x, w, mx
+            / self.den
+            * (self.n / 2)
+        )
+        self.scratch = np.zeros(self.m, dtype=np.float64)
+
+    def fun(self, x: np.ndarray, w: np.ndarray, eta: float):
+        m, n, r, wk = self.m, self.n, self.r, self.workers
+        fd = rfft(np.diff(x), m, workers=wk)
+        u = irfft(
+            fd * self.fg.conj() - (self.fh + fd) * fd.conj(),
+            m,
+            workers=wk,
+            overwrite_x=True,
+        )
+        v = self.base.copy()
+        v[:r] += u[-r:]
+        v[r:] += u[: r + 1]
+        mx = float(v.max())
+        v += eta * w
+        th = simplex(v, eta)
+        value = th + (0.5 / eta) * (float(v @ v) - eta * eta * float(w @ w))
+        buf = self.scratch
+        buf[-r:] = v[:r]
+        buf[: r + 1] = v[r:]
+        fw = rfft(buf, m, workers=wk)
+        gh = irfft(
+            fw * (self.fg - fd) - fw.conj() * (self.fh + fd),
+            m,
+            workers=wk,
+            overwrite_x=True,
+        )[:n]
+        grad = np.empty(n + 1, dtype=np.float64)
+        grad[0] = grad[n] = 0.0
+        np.subtract(gh[:-1], gh[1:], out=grad[1:n])
+        return value, grad, mx, v
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("plan", choices=PLANS)
-    parser.add_argument("output", type=Path)
-    args = parser.parse_args()
-    require(not args.output.exists(), "choose an unused output path")
-    factor, step, beta, schedule = PLANS[args.plan]
-    a, model, x, w = prepare(factor, args.plan)
-    best = 0.0
-    best_x = np.zeros_like(x)
-    started = time.monotonic()
-    for stage, (tau, iters) in enumerate(schedule, 1):
-        x, w, mx = advance(model, x, w, tau, iters, step, beta)
-        if mx < best:
-            best = mx
-            best_x = x.copy()
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter
+    )
+    p.add_argument("--base", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument(
+        "--prior",
+        type=Path,
+        default=None,
+        help="Prior witness for extrapolation x0 = alpha * cumsum(base - prior)",
+    )
+    p.add_argument("--extrap", type=float, default=0.0)
+    p.add_argument(
+        "--subdivide2x",
+        action="store_true",
+        help="Exact 2x cell subdivision before solving",
+    )
+    p.add_argument("--softmax-beta", type=float, default=1e13)
+    p.add_argument("--tau0", type=float, default=1.2e10)
+    p.add_argument("--iters0", type=int, default=2000)
+    p.add_argument("--step", type=float, default=0.013)
+    p.add_argument("--beta", type=float, default=0.9999)
+    p.add_argument("--workers", type=int, default=1)
+    args = p.parse_args()
+    if args.extrap and args.prior is None:
+        p.error("--extrap requires --prior")
+    if args.out.exists():
+        p.error("choose a new output file")
+    if args.tau0 <= 0 or args.step <= 0 or args.iters0 < 1:
+        p.error("use positive temperature parameter, step size and update count")
+
+    a = load_u128_int(args.base)
+    if args.subdivide2x:
+        if len(a) != 876544:
+            p.error("subdivision requires an 876,544-cell base")
+        a = [v for v in a for _ in (0, 1)]
+        print(f"Subdivided 2x to N={len(a)}", flush=True)
+    n = len(a)
+    den = n * D**2 // 2
+    t_p = time.monotonic()
+    s = exact_profile(a)
+    print(
+        f"Loaded {args.base.name} N={n} profile_time={time.monotonic() - t_p:.1f}s peak={max(s)} ceil24=0.{(max(s) * 10**24 + den - 1) // den:024d}",
+        flush=True,
+    )
+
+    model = ModelX(a, s, workers=args.workers)
+    ov0 = model.base * (2.0 / n)
+    z = args.softmax_beta * (ov0 - ov0.max())
+    w = np.exp(z)
+    w /= w.sum()
+
+    x = np.zeros(n + 1, dtype=np.float64)
+    if args.prior is not None and args.extrap != 0.0:
+        pr = load_u128_int(args.prior)
+        if args.subdivide2x and len(pr) * 2 == n:
+            pr = [v for v in pr for _ in (0, 1)]
+        if len(pr) != n or max(pr) > D or 2 * sum(pr) != n * D:
+            raise ValueError("invalid prior array")
+        dh = (np.array(a, dtype=np.float64) - np.array(pr, dtype=np.float64)) / D
+        delta = np.r_[0.0, np.cumsum(dh)]
+        x = project_x(model.h, args.extrap * delta)
         print(
-            "Stage",
-            stage,
-            "parameter",
-            tau,
-            "estimated gain",
-            -2 * mx / N,
-            "elapsed",
-            round(time.monotonic() - started, 1),
+            f"Applied extrap={args.extrap}: ||x||_2={np.linalg.norm(x):.4e}, ||x||_inf={np.max(np.abs(x)):.4e}",
             flush=True,
         )
-    b = rounded(a, np.diff(best_x))
-    peak = max(profile(b))
-    require(peak < XEON, "no improvement in full verification")
-    data = b"".join(v.to_bytes(16, "little") for v in b)
-    with args.output.open("xb") as f:
-        f.write(lzma.compress(data, preset=2))
-    print("Exact score", Fraction(peak, DEN), "gain", Fraction(XEON - peak, DEN))
-    print("Height SHA-256", sha256(data).hexdigest())
+
+    # Geometric schedule scaling eta cleanly with N: tau0 is in units of N^2/(4*eta)
+    sched = [(args.tau0, args.iters0)]
+    tau = args.tau0
+    for mult, it in [
+        (5.0, 600),
+        (6.0, 420),
+        (6.0, 280),
+        (7.0, 200),
+        (8.0, 150),
+        (10.0, 110),
+        (15.0, 85),
+        (30.0, 65),
+        (50.0, 50),
+    ]:
+        tau *= mult
+        if tau >= 5e17:
+            sched.append((5e17, 60))
+            break
+        sched.append((tau, it))
+    else:
+        sched.append((5e17, 60))
+
+    best_mx = 0.0
+    best_x = np.zeros_like(x)
+    t0 = time.monotonic()
+
+    for st, (tau, iters) in enumerate(sched, 1):
+        eta = n * n / (4.0 * tau)
+        trial = x.copy()
+        local = float("inf")
+        lx = x.copy()
+        t_mom = 0
+        for k in range(iters + 1):
+            v, g, mx, u = model.fun(trial, w, eta)
+            if v < local:
+                local = v
+                lx = trial.copy()
+            if k % 100 == 0 or k == iters:
+                print(
+                    f"S{st:02d} tau={tau:.2e} k={k:4d} t={time.monotonic() - t0:6.1f}s "
+                    f"sm={-2 * v / n:+.4e} win={-2 * mx / n:+.4e} |g|={np.linalg.norm(g):.2e} "
+                    f"|x|inf={np.max(np.abs(trial)):.2e}",
+                    flush=True,
+                )
+            if k == iters:
+                break
+            new = project_x(model.h, trial - args.step * g)
+            if float((new - x) @ (trial - new)) > 0:
+                t_mom = 0
+            t_mom += 1
+            prev = x
+            x = new
+            trial = x + min(args.beta, (t_mom - 1) / (t_mom + 2)) * (x - prev)
+        x = project_x(model.h, lx)
+        v, g, mx, u = model.fun(x, w, eta)
+        w = u / eta
+        if mx < best_mx:
+            best_mx = mx
+            best_x = x.copy()
+        print(
+            f"  >> Accept S{st:02d}: win_gain={-2 * mx / n:+.6e}, best={-2 * best_mx / n:+.6e}, ||w||_2={np.linalg.norm(w):.4e}, ||x||_2={np.linalg.norm(x):.4e}",
+            flush=True,
+        )
+
+    b = rounded_exact(a, np.diff(best_x))
+    s_new = exact_profile(b)
+    pk = max(s_new)
+    gain_self = Fraction(model.peak - pk, den)
+    print(f"\nEXACT PEAK: {pk} (delta={model.peak - pk})", flush=True)
+    print(f"EXACT GAIN (over base): {float(gain_self):+.6e}", flush=True)
+    print(f"NEW CEIL24: 0.{(pk * 10**24 + den - 1) // den:024d}", flush=True)
+    if pk >= model.peak:
+        raise SystemExit("No strict improvement. No witness written.")
+    raw = b"".join(v.to_bytes(16, "little") for v in b)
+    with args.out.open("xb") as f:
+        f.write(lzma.compress(raw, preset=2))
+    print(f"SAVED {args.out} sha256={sha256(raw).hexdigest()}", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,57 @@
-# Search method
+# Reproducing the v1.2.0 refinement
+
+## Reproduce the final integer step
+
+The verification ZIP suffices to check the bound. The commands below use the search ZIP or the v1.2.0 repository root. Start in a fresh directory, since the scripts protect existing outputs.
+
+The fastest replay starts from the saved W8 integer array. The first command reverses the transfer and checks the parent, slope and gain. The second runs the original transfer selection and rescores all shifts before and after the move.
+
+```sh
+uv run --no-project python -B -O -I inspect_move.py
+uv run --no-project --with gmpy2==2.3.2 python -B -O -I finish.py inputs/w8_e35.u128le.xz replay-final.u128le.xz > replay-transfer.json
+cmp transfer.json replay-transfer.json
+cmp winner_v2.u128le.xz replay-final.u128le.xz
+```
+
+An XZ encoder can produce different compressed bytes on another platform. To compare raw heights, use `xz -dc replay-final.u128le.xz | shasum -a 256`. The expected digest is `9245aa6c63ed9611c1eac9ac9391200e2559cde64d61192521fdc26d786fec14`.
+
+## Reproduce the final search
+
+The inputs are W6 and W7. The published W8 array is available for comparison. Numerical replay uses no copy of W8 or the final witness. The search ran on an Apple M2 Pro using Python 3.13.12. Compile the C++ helper and run the small tests first. On Linux, replace `-dynamiclib` with `-fPIC -shared`. The Linux build has not been tested.
+
+```sh
+clang++ -O3 -ffast-math -std=c++17 -dynamiclib prefix.cpp -o prefix.so
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+uv run --no-project --python 3.13 --with numpy==2.5.1 --with scipy==1.18.1 --with gmpy2==2.3.2 python -B test_search.py
+uv run --no-project --python 3.13 --with numpy==2.5.1 --with scipy==1.18.1 --with gmpy2==2.3.2 python -B search.py \
+  --base inputs/w7_876.u128le.xz --prior inputs/w6_all08.u128le.xz \
+  --extrap 3.5 --tau0 1.2e10 --iters0 2000 --step 0.013 \
+  --softmax-beta 1e13 --beta 0.9999 --workers 1 --out replay-search.u128le.xz
+cmp inputs/w8_e35.u128le.xz replay-search.u128le.xz
+uv run --no-project --with gmpy2==2.3.2 python -B -O -I finish.py replay-search.u128le.xz replay-winner.u128le.xz
+cmp winner_v2.u128le.xz replay-winner.u128le.xz
+```
+
+The nine stages use 2,000, 600, 420, 280, 200, 150, 110, 85 and 60 updates, for a total of 3,905. W8’s raw height SHA-256 is `1b4e748c70490975650aa34ded583a2182ebfc0dc70606cb5140d626b912e71c`. The floating-point trajectory may vary with the hardware and numerical libraries. A different array requires its own exact score. The supplied witness can always be verified directly with `check.py`.
+
+## Search history
+
+The following values are rounded upward after exact scoring on all 1,753,087 signed lags. Each row uses the previous row as its base. The last line of each run log contains a digest of the raw heights. Local directory names have been removed from the paths in the logs.
+
+| Run | Extrapolation factor | Maximum, rounded up |
+| --- | ---: | ---: |
+| v1.1.0 | — | 0.380854836208819468663874 |
+| W1 | 0 | 0.380854836208250215288330 |
+| W2 | 4 | 0.380854836207166412763172 |
+| W3 | 0 | 0.380854836206645443463910 |
+| W4 | 3 | 0.380854836206334756862806 |
+| W5 | 0 | 0.380854836205908204746482 |
+| W6 | 0.8 | 0.380854836205576887517597 |
+| W7 | 0 | 0.380854836204992680719080 |
+| W8 | 3.5 | 0.380854836204745776758359 |
+| Exact transfer | — | **0.380854836204745776345931** |
+
+W1–W5 are included as logged history. The search archive supplies the [input arrays](inputs/README.md) needed to replay W8 and the final transfer. Both the temperature schedule and the update budget varied between runs, so these results do not isolate the effect of extrapolation.
 
 ## Variables and constraints
 
@@ -24,65 +77,12 @@ $$
 
 The maximizing vector is the Euclidean projection of $w+R(x)/\eta$ onto the probability simplex. The code computes $\eta$ times this vector and $\eta$ times the envelope gradient. It takes an accelerated projected-gradient step, restarting momentum when the previous change and the correction have positive inner product. At the end of each stage it projects the point with the lowest smoothed objective again and recomputes the shift weights for the next stage. Estimated gains in the search logs are in overlap units. Intermediate smoothed values and restricted maxima are diagnostics only.
 
-The first extrapolation continues the displacement from the bundled earlier refinement to the reported Xeon array. The second uses the observed displacement from Xeon to the integer output of the p2 schedule. The final schedule restarts at the rounded p6 result with the same early shift weights. Each trial is expressed relative to the same Xeon origin, including the second extrapolation. Trials use different schedules and iteration counts. The comparisons therefore show which combined runs performed best, without isolating the effect of any single parameter.
+At the start of each run, the solver initializes the weights by applying softmax to the centered overlaps $2R(0)/N$ scaled by $10^{13}$. It then updates those weights at the end of each stage. For W8, the solver first takes the cumulative difference between W7 and W6, multiplies it by 3.5 and projects it onto the feasible set relative to W7. After all stages it selects the best projected stage endpoint by its maximum over the sampled window.
+
+The tests compare projection with SciPy SLSQP, the smoothed objective with direct dense correlations and bisection, and the analytic gradient with directional finite differences on 100 small examples. They also exercise integer rounding and signed correlation.
 
 ## Exact acceptance
 
-Round the height changes to integer units, then clamp every cumulative sum to leave enough capacity for the remaining cells. This enforces the integer box and exact mass even if floating-point proposals are slightly infeasible. Score the final array using carry-free GMP multiplication over all signed shifts. Only strict improvements over the reported Xeon score are saved.
+Round the height changes to integer units, then clamp every cumulative sum to leave enough capacity for the remaining cells. This enforces the integer box and exact mass even if floating-point proposals are slightly infeasible. Score the final array using carry-free GMP multiplication over all signed shifts. Only strict improvements over the starting array are saved.
 
 The optional final two-cell move transfers integer units from a donor to a recipient. For a unique nonzero peak whose lag differs in magnitude from their separation, the peak decreases linearly in the transfer size. Every lag has partial derivatives between $-D$ and $D$ throughout the feasible box. For close competitors the routine also evaluates their individual linear coefficient and accounts for the positive quadratic term at the cell separation. It conservatively drops the negative quadratic term at lag zero. An exact rescore of the entire array checks the predicted descent.
-
-## Reproduction
-
-The following commands use the directory containing this file. For macOS, compile the small C++ helper with the same flags used in the search.
-
-```sh
-clang++ -O3 -ffast-math -std=c++17 -dynamiclib prefix.cpp -o prefix.so
-export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
-uv run --no-project --python 3.13 --with numpy==2.5.1 --with scipy==1.18.1 --with gmpy2==2.3.2 python -B test_search.py
-```
-
-On Linux the corresponding shared-library flags are `-fPIC -shared` in place of `-dynamiclib`. Linux was not tested. The source includes the schedules, and the inputs folder contains the exact arrays and starting weights. On another CPU, a numerically different trajectory may lead to a different witness. The integer checker runs independently of the numerical optimizer.
-
-The small tests compare the projection with SciPy SLSQP, the smoothed objective with direct dense correlations and bisection, and the analytic gradient with directional finite differences. They exercise 100 inputs across five sizes. These tests are regression checks. They do not prove global convergence or optimality.
-
-## Experiment comparison
-
-The table uses the exact integer result at the end of each run, before the final two-cell change. The factors multiply cumulative displacements. The p7 schedule restarts at the rounded p6 output with the earlier shift weights. Each run uses different smoothing parameters and iteration counts. This comparison does not isolate a causal effect of extrapolation.
-
-| Plan | Initial displacement | Updates | Upward ceiling | Gain over Xeon |
-| --- | --- | ---: | ---: | ---: |
-| p0 | 0 × (Xeon − previous) | 965 | 0.380854836211098709688938 | 1.42969780e-14 |
-| p1 | 0 × (Xeon − previous) | 1,504 | 0.380854836211084822905847 | 2.81837611e-14 |
-| p2 | 1.35 × (Xeon − previous) | 2,660 | 0.380854836210182926601934 | 9.30080065e-13 |
-| p3 | 2.4 × (Xeon − previous) | 3,658 | 0.380854836209199829435128 | 1.91317723e-12 |
-| p4 | 0.88 × (Xeon − previous) | 3,660 | 0.380854836209342504942723 | 1.77050172e-12 |
-| p5 | 2.25 × (p2 − Xeon) | 2,705 | 0.380854836209304809275140 | 1.80819739e-12 |
-| p6 | 4.5 × (p2 − Xeon) | 3,368 | 0.380854836209035474666112 | 2.07753200e-12 |
-| p7 | 1 × (p6 − Xeon) | 1,762 | 0.380854836208819469601639 | 2.29353707e-12 |
-
-The two control runs reused the released adjacent-transfer optimizer. The run with final M2 weights retained the original Xeon witness. The other control used early shift weights and a wider bridge tolerance. Its exact gain over Xeon was zero. Logs retain the intermediate diagnostics, including temporarily worse maxima.
-
-The winning schedule was **p7**. Its last exact change moved 3,812,281 integer units from cell 197,946 to cell 13,827, indexed from zero, for an extra 9.37764766e-19. See `transfer.json` for the slope and gap and the sections above for the update, projection, rounding and acceptance rules.
-
-## Optional search replay
-
-Compile the helper and set the thread variables as shown above. The numerical search depends on the platform. This run used an Apple M2 Pro, Python 3.13.12, NumPy 2.5.1 and SciPy 1.18.1. The released verification target is the exact witness, independent of whether the same floating-point trajectory is repeated. For a fast test of the final move, use the bundled intermediate directly.
-
-```sh
-uv run --no-project --with gmpy2==2.3.2 python -B -O -I finish.py inputs/search-output.u128le.xz replay-final.u128le.xz > replay-transfer.json
-cmp transfer.json replay-transfer.json
-cmp winner.u128le.xz replay-final.u128le.xz
-```
-
-The optional standard-library transfer check runs with `uv run --no-project python -B -O -I inspect_move.py`. It reconstructs the parent from the winner and confirms its raw bytes, slope and exact gain.
-
-The longer numerical replay can be run separately.
-
-```sh
-uv run --no-project --python 3.13 --with numpy==2.5.1 --with scipy==1.18.1 --with gmpy2==2.3.2 python -B search.py p7 replay-search.u128le.xz
-uv run --no-project --with gmpy2==2.3.2 python -B -O -I finish.py replay-search.u128le.xz replay-winner.u128le.xz
-uv run --no-project --with python-flint==0.9.0 --with gmpy2==2.3.2 python -B -O -I verify.py replay-winner.u128le.xz
-```
-
-See [input provenance](inputs/README.md) for all supplied heights and weights. The preparation run reproduced p7 from the bundled p6 array on the same platform. The raw SHA-256 of that intermediate p7 output was `0e079e76849d7014126bdffe5026b7afcbbccad1c316c4753ee47eecd8ca81e2`.

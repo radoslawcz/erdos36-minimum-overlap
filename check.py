@@ -12,15 +12,25 @@ from pathlib import Path
 N = 876544
 D = 1 << 64
 DEN = N * D**2 // 2
-XEON = Fraction(56799255788563721608965941801658503154695884, DEN)
+V110 = Fraction(56799255788221671989768112694603709605179744, DEN)
+PAN = Fraction(
+    6770998930038837487535232105794720657, 17778424443623249800088419431249608704
+)
 ROOT = Path(__file__).resolve().parent
-HEIGHT_HASH = "d6a716757940571136b4610cfef1f5fc218dbc58bd56ba69fce99be2fdcfe466"
-CEILING = "0.380854836208819468663874"
+HEIGHT_HASH = "9245aa6c63ed9611c1eac9ac9391200e2559cde64d61192521fdc26d786fec14"
+CEILING = "0.380854836204745776345931"
 
 
 def require(ok, label):
     if not ok:
         raise ValueError(label)
+
+
+def display(q):
+    """Match the 62 significant digits in the human-readable certificate fields."""
+    with localcontext() as ctx:
+        ctx.prec = 62
+        return str(Decimal(q.numerator) / Decimal(q.denominator))
 
 
 def binary_check(h, scores):
@@ -42,7 +52,7 @@ def binary_check(h, scores):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "witness", type=Path, nargs="?", default=ROOT / "winner.u128le.xz"
+        "witness", type=Path, nargs="?", default=ROOT / "winner_v2.u128le.xz"
     )
     parser.add_argument("--certificate", type=Path, default=ROOT / "certificate.json")
     parser.add_argument(
@@ -52,6 +62,7 @@ def main():
     )
     args = parser.parse_args()
     c = json.loads(args.certificate.read_text())
+    require(c["file"] == "winner_v2.u128le.xz", "certificate witness name")
     blob = args.witness.read_bytes()
     require(
         sha256(blob).hexdigest() == c["sha256"] and len(blob) == c["compressed_bytes"],
@@ -116,7 +127,7 @@ def main():
         second == int(c["runner_up_numerator"]) and lag2 == c["runner_up_registry_lag"],
         "runner",
     )
-    for k in {0, lag, lag2, -lag, 1 - N, N - 1}:
+    for k in {0, lag, lag2, -lag, -lag2, 1 - N, N - 1}:
         v = sum(h[i] * (D - h[i - k]) for i in range(max(k, 0), min(N, N + k)))
         require(v == scores[N - 1 + k], f"direct sum at {k}")
     q = Fraction(top, DEN)
@@ -131,7 +142,7 @@ def main():
     require(
         up == c["upper_bound_str_24"] == CEILING and q < Fraction(CEILING), "ceiling"
     )
-    require(XEON - q == Fraction(c["exact_gain_over_xeon"]) > 0, "Xeon comparison")
+    require(V110 - q == Fraction(c["exact_gain_over_v1_1_0"]) > 0, "v1.1.0 comparison")
     require(
         Fraction(56799255788564259279236802986375297300130569, DEN) - q
         == Fraction(c["exact_gain_over_v1_0_0"])
@@ -154,12 +165,25 @@ def main():
         > 0,
         "PR 1664 comparison",
     )
+    require(PAN - q == Fraction(c["exact_gain_over_pan_leaps"]) > 0, "Leaps comparison")
+    require(
+        c["decimal"] == display(q)
+        and c["rounding_excess"] == display(Fraction(CEILING) - q)
+        and c["peak_gap"] == display(Fraction(top - second, DEN)),
+        "decimal fields",
+    )
+    for label in ("v1_1_0", "v1_0_0", "pr1664", "sonny", "pan_leaps"):
+        require(
+            c["gain_over_" + label] == display(Fraction(c["exact_gain_over_" + label])),
+            "displayed gain over " + label,
+        )
+    require(c["verification"] == "PASS", "certificate status")
     print(
         "Signed shifts", len(scores), "peak lag", f"{lag:+d}", "runner-up", f"{lag2:+d}"
     )
     print("Exact score", q)
     print("Upward ceiling", up)
-    print("Exact gain over Xeon", XEON - q)
+    print("Exact gain over v1.1.0", V110 - q)
     print("PASS")
 
 
