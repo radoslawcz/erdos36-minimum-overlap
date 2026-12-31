@@ -19,7 +19,7 @@ def require(test, reason):
 def main():
     c = json.loads((ROOT / "certificate.json").read_text())
     m = json.loads((ROOT / "transfer.json").read_text())
-    data = lzma.decompress((ROOT / "winner_v2.u128le.xz").read_bytes())
+    data = lzma.decompress((ROOT / "winner_v4.u128le.xz").read_bytes())
     require(
         len(data) == 16 * N
         and sha256(data).hexdigest() == c["sha256_uncompressed"] == m["height_sha256"],
@@ -35,7 +35,7 @@ def main():
     require(min(a) >= 0 and max(a) <= D and 2 * sum(a) == N * D, "parent constraints")
     require(
         sha256(raw).hexdigest() == m["parent_height_sha256"]
-        and raw == lzma.decompress((ROOT / "inputs/w8_e35.u128le.xz").read_bytes()),
+        and raw == lzma.decompress((ROOT / "inputs/v9_fresh.u128le.xz").read_bytes()),
         "parent",
     )
 

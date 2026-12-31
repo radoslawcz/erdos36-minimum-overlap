@@ -1,21 +1,21 @@
 # An upper bound for Erdős’s minimum overlap constant
 
-**Radosław Czajkowski** ([@radoslawcz](https://github.com/radoslawcz)) · 30 December 2026 · [v1.2.0](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/tag/v1.2.0) · Unrefereed computational result
+**Radosław Czajkowski** ([@radoslawcz](https://github.com/radoslawcz)) · 31 December 2026 · [v1.3.0](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/tag/v1.3.0) · Unrefereed computational result
 
-An explicit step function on 876,544 cells gives **C₁ᵦ < 0.380854836204745776345931** for [Erdős problem 36](https://www.erdosproblems.com/36). This improves the previous release by **4.073692318 × 10⁻¹²** on the same grid. The exact maximum overlap is the following reduced fraction.
+An explicit step function on 876,544 cells gives **C₁ᵦ < 0.380854836200926511079917** for [Erdős problem 36](https://www.erdosproblems.com/36). This improves the previous release by **3.819265266 × 10⁻¹²** on the same grid. The exact maximum overlap is the following reduced fraction.
 
 $$
 C_{1b} \le
-\frac{56799255787614136860970303658413182825152437}
-{149136233515173542259020115948335917571244032}
-< 0.380854836204745776345931.
+\frac{28399627893522273012200829869821482071974953}
+{74568116757586771129510057974167958785622016}
+< 0.380854836200926511079917.
 $$
 
-The maximum occurs at signed lag **−308,059**. It exceeds the value at the runner-up, lag **−223,811**, by only $9.26889 \times 10^{-26}$. Integer arithmetic resolves that difference and certifies the strict decimal bound.
+The maximum occurs at signed lag **−224,084**. It exceeds the value at the runner-up, lag **+299,748**, by only $2.84665 \times 10^{-25}$. Integer arithmetic resolves that difference and certifies the strict decimal bound.
 
 ## Verify the bound
 
-Download the [verification ZIP](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/download/v1.2.0/erdos36-minimum-overlap-1.2.0.zip) ([SHA-256](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/download/v1.2.0/erdos36-minimum-overlap-1.2.0.zip.sha256)) and extract it. Run the following commands inside the extracted folder with Python 3.11 or later. The checker uses only the standard library and runs offline.
+Download the [verification ZIP](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/download/v1.3.0/erdos36-minimum-overlap-1.3.0.zip) ([SHA-256](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/download/v1.3.0/erdos36-minimum-overlap-1.3.0.zip.sha256)) and extract it. Run the following commands inside the extracted folder with Python 3.11 or later. The checker uses only the standard library and runs offline.
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
@@ -31,15 +31,15 @@ uv run --no-project --with gmpy2==2.3.2 python -B -O -I check.py --gmp
 A second program starts from the witness alone. It uses FLINT for integer autocorrelation, adds the boundary sums, then compares every score with both GMP and a reversed decimal product. To regenerate the [certificate](certificate.json), run
 
 ```sh
-uv run --no-project --with python-flint==0.9.0 --with gmpy2==2.3.2 python -B -O -I verify.py winner_v2.u128le.xz > rechecked.json
+uv run --no-project --with python-flint==0.9.0 --with gmpy2==2.3.2 python -B -O -I verify.py winner_v4.u128le.xz > rechecked.json
 cmp certificate.json rechecked.json
 ```
 
-The SHA-256 of [winner_v2.u128le.xz](winner_v2.u128le.xz) is `106598828e39ba3599c7b6a502050c29127bb802a8972acc06a3d88f57db83b7`. The certificate also records the raw height and complete score digests. The score digest uses 19 unsigned little-endian bytes per score in increasing signed lag order.
+The SHA-256 of [winner_v4.u128le.xz](winner_v4.u128le.xz) is `28bb4c7f607b4be3922e9465eb1e6e397dab517030b8c09edc9566a018234c25`. The certificate also records the raw height and complete score digests. The score digest uses 19 unsigned little-endian bytes per score in increasing signed lag order.
 
 ## Why this bounds the constant
 
-In the [registry formulation](https://github.com/teorth/optimizationproblems/blob/14832afdec42f717f07619ef035e054d06b6beaa/constants/1b.md), take measurable $f,g$ on $[-1,1]$ with values in $[0,1]$, $f+g=1$ there and both integrals equal to one. Extend both by zero outside that interval. Then
+In the [registry formulation](https://github.com/teorth/optimizationproblems/blob/27ca5605f71f11dd6451c582ab2aa11580f63644/constants/1b.md), take measurable $f,g$ on $[-1,1]$ with values in $[0,1]$, $f+g=1$ there and both integrals equal to one. Extend both by zero outside that interval. Then
 
 $$
 C_{1b}=\inf_{f,g}\ \sup_{t\in\mathbb R}\int_{\mathbb R} f(x)g(x-t)\,dx .
@@ -47,7 +47,7 @@ $$
 
 One admissible pair therefore gives an upper bound. Swinnerton-Dyer’s result connects this formulation to the asymptotic minimum multiplicity of differences in balanced partitions. See [Haugland (1996)](https://doi.org/10.1006/jnth.1996.0064) and [Haugland (2016), equation (1)](https://arxiv.org/pdf/1609.08000).
 
-Decompress `winner_v2.u128le.xz` to obtain 14,024,704 bytes. Read $N=876544$ consecutive unsigned 16-byte little-endian integers $H_i$ indexed from zero. Set $D=2^{64}$ and divide $[-1,1]$ into $N$ cells of width $2/N$. On cell $i$, set $f=H_i/D$ and $g=1-f$. The checks $0\le H_i\le D$ and $2\sum_i H_i=ND$ establish admissibility.
+Decompress `winner_v4.u128le.xz` to obtain 14,024,704 bytes. Read $N=876544$ consecutive unsigned 16-byte little-endian integers $H_i$ indexed from zero. Set $D=2^{64}$ and divide $[-1,1]$ into $N$ cells of width $2/N$. On cell $i$, set $f=H_i/D$ and $g=1-f$. The checks $0\le H_i\le D$ and $2\sum_i H_i=ND$ establish admissibility.
 
 At translation $t=2k/N$, the overlap is
 
@@ -57,21 +57,23 @@ $$
 
 Each pair of cells contributes its product of heights times the length of their intersection after translation. That length is affine between adjacent grid translations. The overlap vanishes for $|t|\ge 2$, so its global maximum occurs among the grid values with $|k|\le N-1$. The checker stores $T(k)$ at index $N-1+k$.
 
-## What changed in v1.2.0
+## What changed in v1.3.0
 
-Starting from [v1.1.0](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/tag/v1.1.0), each run recomputed the initial shift weights from the current array. The final run extrapolated the change in cumulative mass between two saved arrays and refined the result over 3,905 updates. After rounding, an exact transfer of 1,667,178 integer units from cell 341,783 to cell 645,757 lowered the maximum by a further $4.12428 \times 10^{-19}$. Cell indices start at zero.
+Starting with [v1.2.0](https://doi.org/10.5281/zenodo.25788852), we continued the search over cumulative masses on the same grid. The last numerical run took 5,905 projected gradient steps from the saved `v8_fresh` array. It reached a maximum below 0.380854836201 before the final exact transfer. Moving 1,147,304 integer units from cell 159,520 to cell 652,460 lowered that maximum by a further $2.82098 \times 10^{-19}$. Cell indices start at zero.
 
-| Earlier witness | Reduction in maximum overlap |
+| Comparison witness | Reduction in maximum overlap |
 | --- | ---: |
-| [v1.1.0](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/tag/v1.1.0) | 4.073692318 × 10⁻¹² |
-| [v1.0.0](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/tag/v1.0.0) | 6.370835550 × 10⁻¹² |
-| [Devin Wright, NIGHTFALL, PR #1664](https://github.com/teorth/optimizationproblems/pull/1664) | 7.688409499 × 10⁻¹² |
-| [Sonny](https://doi.org/10.5281/zenodo.25755976) | 7.688458568 × 10⁻¹² |
-| [Pantano, Leaps in Bounds](https://leapsinbounds.org/constants/minimum-overlap/) | 3.286321159 × 10⁻¹¹ |
+| [Emile Bunel Horriere, PR #1719](https://doi.org/10.5281/zenodo.25810984) | 3.819262737 × 10⁻¹² |
+| [v1.2.0](https://doi.org/10.5281/zenodo.25788852) | 3.819265266 × 10⁻¹² |
+| [v1.1.0](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/tag/v1.1.0) | 7.892957584 × 10⁻¹² |
+| [v1.0.0](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/tag/v1.0.0) | 1.019010082 × 10⁻¹¹ |
+| [Devin Wright, NIGHTFALL, PR #1664](https://github.com/teorth/optimizationproblems/pull/1664) | 1.150767476 × 10⁻¹¹ |
+| [Sonny](https://doi.org/10.5281/zenodo.25755976) | 1.150772383 × 10⁻¹¹ |
+| [Pantano, Leaps in Bounds](https://leapsinbounds.org/constants/minimum-overlap/) | 3.668247686 × 10⁻¹¹ |
 
-The checkers subtract the new maximum from each stored reference fraction before rounding the difference. Only the new witness enters the proof of the bound.
+The checkers subtract the new maximum from each stored reference fraction before rounding the difference. [PR #1719](https://github.com/teorth/optimizationproblems/pull/1719) separately refines v1.2.0. Its witness enters only the comparison. The proof of the bound depends solely on the new witness.
 
-The [search ZIP](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/download/v1.2.0/erdos36-minimum-overlap-1.2.0-search.zip) ([SHA-256](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/download/v1.2.0/erdos36-minimum-overlap-1.2.0-search.zip.sha256)) includes the verification files, source, the v1.1.0 baseline, the two inputs for the final search, its rounded output and the run logs. See the [method and replay commands](https://github.com/radoslawcz/erdos36-minimum-overlap/blob/v1.2.0/SEARCH.md). The exact transfer can be repeated from the bundled output even if floating-point results differ across platforms.
+The [search ZIP](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/download/v1.3.0/erdos36-minimum-overlap-1.3.0-search.zip) ([SHA-256](https://github.com/radoslawcz/erdos36-minimum-overlap/releases/download/v1.3.0/erdos36-minimum-overlap-1.3.0-search.zip.sha256)) adds the search code, two earlier release witnesses, the final numerical run’s input and output, the transfer and selected run logs. See the [method and replay commands](https://github.com/radoslawcz/erdos36-minimum-overlap/blob/v1.3.0/SEARCH.md). The exact transfer can be repeated from the bundled output even if floating-point results differ across platforms.
 
 ## Credit and review
 

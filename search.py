@@ -1,6 +1,6 @@
 """Cumulative-mass refinement for minimum overlap. Compile prefix.cpp first.
 
-The default numerical settings reproduce the final W8 schedule. For a fresh
+The default numerical settings reproduce the final V9 schedule. For a fresh
 continuation omit --prior and --extrap. The proof uses check.py separately.
 """
 
@@ -153,9 +153,9 @@ def main():
         help="Exact 2x cell subdivision before solving",
     )
     p.add_argument("--softmax-beta", type=float, default=1e13)
-    p.add_argument("--tau0", type=float, default=1.2e10)
-    p.add_argument("--iters0", type=int, default=2000)
-    p.add_argument("--step", type=float, default=0.013)
+    p.add_argument("--tau0", type=float, default=3e10)
+    p.add_argument("--iters0", type=int, default=4000)
+    p.add_argument("--step", type=float, default=0.011)
     p.add_argument("--beta", type=float, default=0.9999)
     p.add_argument("--workers", type=int, default=1)
     args = p.parse_args()

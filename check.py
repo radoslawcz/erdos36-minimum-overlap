@@ -12,13 +12,15 @@ from pathlib import Path
 N = 876544
 D = 1 << 64
 DEN = N * D**2 // 2
+V120 = Fraction(56799255787614136860970303658413182825152437, DEN)
+PR1719 = Fraction(56799255787614136483767077861788385339851811, DEN)
 V110 = Fraction(56799255788221671989768112694603709605179744, DEN)
 PAN = Fraction(
     6770998930038837487535232105794720657, 17778424443623249800088419431249608704
 )
 ROOT = Path(__file__).resolve().parent
-HEIGHT_HASH = "9245aa6c63ed9611c1eac9ac9391200e2559cde64d61192521fdc26d786fec14"
-CEILING = "0.380854836204745776345931"
+HEIGHT_HASH = "fe32cdc0f0a4392ca0e7d793dd9f1e25f570a6a70f0777d2bf2a5949b4915397"
+CEILING = "0.380854836200926511079917"
 
 
 def require(ok, label):
@@ -52,7 +54,7 @@ def binary_check(h, scores):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "witness", type=Path, nargs="?", default=ROOT / "winner_v2.u128le.xz"
+        "witness", type=Path, nargs="?", default=ROOT / "winner_v4.u128le.xz"
     )
     parser.add_argument("--certificate", type=Path, default=ROOT / "certificate.json")
     parser.add_argument(
@@ -62,7 +64,7 @@ def main():
     )
     args = parser.parse_args()
     c = json.loads(args.certificate.read_text())
-    require(c["file"] == "winner_v2.u128le.xz", "certificate witness name")
+    require(c["file"] == "winner_v4.u128le.xz", "certificate witness name")
     blob = args.witness.read_bytes()
     require(
         sha256(blob).hexdigest() == c["sha256"] and len(blob) == c["compressed_bytes"],
@@ -142,6 +144,8 @@ def main():
     require(
         up == c["upper_bound_str_24"] == CEILING and q < Fraction(CEILING), "ceiling"
     )
+    require(V120 - q == Fraction(c["exact_gain_over_v1_2_0"]) > 0, "v1.2.0 comparison")
+    require(PR1719 - q == Fraction(c["exact_gain_over_pr1719"]) > 0, "PR 1719 comparison")
     require(V110 - q == Fraction(c["exact_gain_over_v1_1_0"]) > 0, "v1.1.0 comparison")
     require(
         Fraction(56799255788564259279236802986375297300130569, DEN) - q
@@ -172,7 +176,7 @@ def main():
         and c["peak_gap"] == display(Fraction(top - second, DEN)),
         "decimal fields",
     )
-    for label in ("v1_1_0", "v1_0_0", "pr1664", "sonny", "pan_leaps"):
+    for label in ("v1_2_0", "pr1719", "v1_1_0", "v1_0_0", "pr1664", "sonny", "pan_leaps"):
         require(
             c["gain_over_" + label] == display(Fraction(c["exact_gain_over_" + label])),
             "displayed gain over " + label,
@@ -183,7 +187,7 @@ def main():
     )
     print("Exact score", q)
     print("Upward ceiling", up)
-    print("Exact gain over v1.1.0", V110 - q)
+    print("Exact gain over v1.2.0", V120 - q)
     print("PASS")
 
 

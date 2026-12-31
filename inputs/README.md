@@ -1,16 +1,16 @@
 # Witnesses and attribution
 
-The verification ZIP contains the final witness, certificate, checkers and credits. The search ZIP also contains the files below. The same unsigned little-endian format, 876,544-cell grid, denominator and total mass apply to all five arrays.
+Both ZIPs contain the final witness, certificate, checkers and credits. The search ZIP also provides the input files listed below. All five arrays use the same unsigned little-endian format, 876,544-cell grid, denominator and total mass.
 
 | File | Role |
 | --- | --- |
-| `v1.1.0.u128le.xz` | Unchanged [v1.1.0 witness](https://github.com/radoslawcz/erdos36-minimum-overlap/blob/v1.1.0/winner.u128le.xz), included as a baseline |
-| `w6_all08.u128le.xz` | Earlier array used to define the final extrapolation direction |
-| `w7_876.u128le.xz` | Base for the final search |
-| `w8_e35.u128le.xz` | Rounded output of the final search, before the exact two-cell transfer |
-| `../winner_v2.u128le.xz` | Final result after the transfer, also included in the verification ZIP |
+| `v1.1.0.u128le.xz` | [v1.1.0](https://github.com/radoslawcz/erdos36-minimum-overlap/blob/v1.1.0/winner.u128le.xz), also called p7, used for earlier extrapolations |
+| `v1.2.0.u128le.xz` | [v1.2.0](https://doi.org/10.5281/zenodo.25788852), the starting witness for the series and the baseline for `verify.py --against` |
+| `v8_fresh.u128le.xz` | Input to the final numerical run |
+| `v9_fresh.u128le.xz` | Rounded output of that run before the exact transfer |
+| `../winner_v4.u128le.xz` | Final v1.3.0 witness after the transfer |
 
-The search proceeded from the published v1.1.0 heights. That release used an externally supplied replay of the v1.0.0 optimizer, reported by the provider to have run on an Intel Xeon. Its score was verified in this project. The [v1.1.0 input notes](https://github.com/radoslawcz/erdos36-minimum-overlap/blob/v1.1.0/inputs/README.md) document the replay and its provenance.
+The v1.2.0 search continued from v1.1.0, which used an externally supplied replay of the v1.0.0 optimizer. The provider reported running it on an Intel Xeon. Its score was verified in this project. The [v1.1.0 input notes](https://github.com/radoslawcz/erdos36-minimum-overlap/blob/v1.1.0/inputs/README.md) document that replay.
 
 ## Earlier contributors
 

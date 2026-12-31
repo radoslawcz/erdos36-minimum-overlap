@@ -1,6 +1,6 @@
 """Score a minimum-overlap witness independently, using three exact products.
 
-uv run --no-project --with python-flint --with gmpy2 python -B -O -I verify.py winner_v2.u128le.xz
+uv run --no-project --with python-flint --with gmpy2 python -B -O -I verify.py winner_v4.u128le.xz
 No release code or certificate is loaded. Expected values are compared only after the calculation.
 """
 
@@ -38,7 +38,7 @@ def main():
     parser.add_argument(
         "--against",
         type=Path,
-        help="Optional v1.1.0 array to compare heights",
+        help="Optional v1.2.0 array to compare heights",
     )
     args = parser.parse_args()
     blob = args.witness.read_bytes()
@@ -144,7 +144,11 @@ def main():
     pan = Fraction(
         6770998930038837487535232105794720657, 17778424443623249800088419431249608704
     )
+    v120 = Fraction(56799255787614136860970303658413182825152437, DEN)
+    pr1719 = Fraction(56799255787614136483767077861788385339851811, DEN)
     for label, q in [
+        ("v1_2_0", v120),
+        ("pr1719", pr1719),
         ("v1_1_0", v110),
         ("v1_0_0", old),
         ("pr1664", pr),
@@ -153,20 +157,20 @@ def main():
     ]:
         out["exact_gain_over_" + label] = str(q - score)
         out["gain_over_" + label] = dec(q - score)
-    require(score < v110, "no improvement over v1.1.0")
+    require(score < pr1719 < v120, "comparison with PR 1719 and v1.2.0")
     require(score <= Fraction(ceiling) < score + Fraction(1, 10**24), "rounding")
     if args.against:
         baseline = lzma.decompress(args.against.read_bytes())
         require(
             sha256(baseline).hexdigest()
-            == "d6a716757940571136b4610cfef1f5fc218dbc58bd56ba69fce99be2fdcfe466",
+            == "9245aa6c63ed9611c1eac9ac9391200e2559cde64d61192521fdc26d786fec14",
             "baseline",
         )
         diff = [
             abs(v - int.from_bytes(baseline[16 * i : 16 * i + 16], "little"))
             for i, v in enumerate(a)
         ]
-        out["changed_cells_vs_v1_1_0"] = N - diff.count(0)
+        out["changed_cells_vs_v1_2_0"] = N - diff.count(0)
         out["max_abs_height_change"] = dec(Fraction(max(diff), D))
         out["integrated_L1_change"] = dec(Fraction(2 * sum(diff), N * D))
     out["verification"] = "PASS"
